@@ -120,5 +120,6 @@ ansible-playbook autoware.dev_env.install_dev_env \
 
 - 默认根目录 `~/src`，本地仓库可以是 `~/src/acados` 或 `~/src/acados.git`。
 - 写系统级 `/etc/gitconfig`（Ansible 的 root git 任务生效），首次修改会备份为 `/etc/gitconfig.bak.cn_tools`。
-- `--mirror` 会保留所有 refs；acados 的子模块（blasfeo/hpipm/qpoases 等）也要各自 clone，否则 submodule update 仍会找网络。
+- `--mirror` 会保留所有 refs；acados 的子模块（blasfeo/hpipm/qpoases、Clarabel.cpp、test_data 等）也要各自 clone，否则 submodule update 仍会找网络。`clone-commands` 会从 acados 的 `.gitmodules` 自动补全这个列表。
+- 本地路径子模块需要 `protocol.file.allow=always`（Git ≥2.38 默认禁止子模块使用 `file` 传输）；`apply` 会设置，`undo` 会在本脚本设置过时撤销。
 - `tera renderer` 是 release 二进制，不走 git，需要单独下载并安装到 `/opt/acados/bin/t_renderer`（`clone-commands` 里有命令）。

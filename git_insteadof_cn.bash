@@ -29,6 +29,8 @@ BUILTIN_REPOS=(
     "blasfeo|https://github.com/giaf/blasfeo.git"
     "hpipm|https://github.com/giaf/hpipm.git"
     "qpoases|https://github.com/acados/qpoases.git"
+    "Clarabel.cpp|https://github.com/acados/Clarabel.cpp.git"
+    "test_data|https://github.com/acados/test_data.git"
     "embree|https://github.com/embree/embree.git"
 )
 
@@ -79,6 +81,12 @@ usage() {
 
 本地仓库可以是普通 clone，也可以是 git clone --mirror 生成的 *.git 目录。
 默认会在 ROOT 下查找 <名字> 或 <名字>.git。
+
+说明:
+  - apply 会设置 protocol.file.allow=always（本地路径子模块需要），
+    如果该值原本不是 always，undo 时会撤销。
+  - clone-commands 会从 acados 的 .gitmodules 补充 Clarabel.cpp、test_data 等子模块；
+    test_data 可能较大，--mirror 只拉 git 对象。
 
 示例:
   ./git_insteadof_cn.bash clone-commands
@@ -253,6 +261,14 @@ do_apply() {
     have git || die "需要 git"
     if [[ $DRY_RUN -eq 0 ]]; then
         need_sudo
+        local proto_state
+        proto_state="$(git config --system --get protocol.file.allow 2>/dev/null || true)"
+        if [[ "$proto_state" != "always" ]]; then
+            "${SUDO[@]}" git config --system protocol.file.allow always
+            mkdir -p "$CONFIG_DIR"
+            : > "${CONFIG_DIR}/protocol.file.allow.set"
+            info "已设置 protocol.file.allow=always（本地路径子模块需要；undo 会撤销）"
+        fi
     fi
 
     tmp_map="$(mktemp)"
@@ -348,7 +364,7 @@ do_add() {
 }
 
 do_check() {
-    local tmp_map line local_path url acados_path desc
+    local tmp_map line local_path url acados_path desc proto
     local missing=0
     have git || die "需要 git"
 
@@ -397,6 +413,14 @@ do_check() {
         info "在网络好的机器上下载 t_renderer-${ACADOS_TERA_VERSION}-linux-arm64，再用 install_tera_renderer.sh --from-file 安装"
     fi
 
+    proto="$(git config --system --get protocol.file.allow 2>/dev/null || true)"
+    if [[ "$proto" == "always" ]]; then
+        ok "protocol.file.allow=always"
+    else
+        warn "protocol.file.allow 不是 always；本地路径子模块会报 transport 'file' not allowed"
+        info "修复：重新运行 apply，或 sudo git config --system protocol.file.allow always"
+    fi
+
     if [[ $missing -gt 0 ]]; then
         warn "共有 $missing 个映射缺少本地仓库；apply 会跳过它们"
         return 1
@@ -414,9 +438,22 @@ do_list() {
     fi
 }
 
+revert_protocol_file_allow() {
+    [[ -f "${CONFIG_DIR}/protocol.file.allow.set" ]] || return 0
+    if [[ $DRY_RUN -eq 1 ]]; then
+        info "[dry-run] 将撤销 protocol.file.allow"
+        return 0
+    fi
+    need_sudo
+    "${SUDO[@]}" git config --system --unset-all protocol.file.allow 2>/dev/null || true
+    rm -f "${CONFIG_DIR}/protocol.file.allow.set"
+    ok "已撤销 protocol.file.allow"
+}
+
 do_undo() {
     local line local_path url removed=0
     have git || die "需要 git"
+    revert_protocol_file_allow
     if [[ ! -f "$STATE_FILE" ]]; then
         warn "没有找到本脚本记录: $STATE_FILE"
         display_url_rewrites
@@ -452,7 +489,8 @@ do_undo() {
 }
 
 do_clone_commands() {
-    local entry name url
+    local entry name url acados_path gm
+    declare -A seen=()
     cat <<EOF
 在网络好的电脑上执行（然后把 $ROOT 整个目录拷到本机同一路径）：
 
@@ -461,12 +499,28 @@ EOF
     for entry in "${BUILTIN_REPOS[@]}"; do
         name="${entry%%|*}"
         url="${entry#*|}"
+        seen[$url]=1
         printf '  git clone --mirror %s %s.git\n' "$url" "$name"
     done
+    if acados_path="$(find_repo acados)" \
+        && gm="$(git -C "$acados_path" show "${ACADOS_REF}:.gitmodules" 2>/dev/null)"; then
+        while IFS= read -r url; do
+            [[ "$url" == https://github.com/* ]] || continue
+            if [[ -n "${seen[$url]:-}" ]]; then
+                continue
+            fi
+            seen[$url]=1
+            name="${url##*/}"
+            name="${name%.git}"
+            printf '  git clone --mirror %s %s.git\n' "$url" "$name"
+        done < <(printf '%s\n' "$gm" | sed -n 's/^[[:space:]]*url = //p')
+    else
+        info "本机还没有 acados 镜像，无法从 .gitmodules 补充子模块；先 clone acados 后重跑 clone-commands" >&2
+    fi
     cat <<EOF
 
-acados 的子模块也会被 submodule update 单独 clone；上面已经列出
-blasfeo/hpipm/qpoases。若 .gitmodules 还有别的 GitHub 仓库，请同样 clone。
+以上列表包含内置仓库和 acados v${ACADOS_REF#v} 的 .gitmodules 子模块；
+test_data 可能较大，--mirror 只拉 git 对象，LFS 数据按需处理。
 
 tera renderer 是 release 二进制，不走 git，需要单独下载：
 
