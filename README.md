@@ -17,6 +17,7 @@
 | `rosdep_update_cn.bash` | 用 TUNA/USTC 镜像初始化并更新 rosdep，绕开 GitHub raw | 是（写 `/etc/ros/rosdep`） | 默认继承环境变量，`--no-proxy` 关闭 |
 | `install_egm2008.sh` | 预装 GeographicLib EGM2008 大地水准面数据，跳过 SourceForge 下载 | 是（写 `/usr/share/GeographicLib`） | `--proxy URL` / `--no-proxy` |
 | `prepare_dev_env_cn.bash` | `install_dev_env` 安装前初始化与排雷：root/全局 pip 镜像、ansible/collection 校验、Jetson/ROS/apt/gpg/连通性检查，并输出推荐命令 | 是（写 `/etc/pip.conf`、`/root/.config/pip`；`--fix` 会改 gpg 属主、停用冲突的 `ros2.list`；`--github-mirror` 会写 `/etc/gitconfig`） | 默认继承环境变量，`--proxy URL` / `--no-proxy` |
+| `git_insteadof_cn.bash` | 离线 GitHub：用 `url.<本地路径>.insteadOf` 把仓库指向从网络好的机器拷来的 `git clone --mirror`；支持 apply/add/check/list/undo/clone-commands | 是（写 `/etc/gitconfig`） | 不涉及 |
 
 ## rosdep_update_cn.bash
 
@@ -63,6 +64,7 @@ echo 'export ROSDISTRO_INDEX_URL=https://mirrors.tuna.tsinghua.edu.cn/rosdistro/
 - 检查 `~/.gnupg` 属主、`ros2.list`/`ros2.sources` 的 Signed-By 冲突（`--fix` 修复）。
 - 检查 GitHub、packages.ros.org、api.github.com 等关键源的连通性。
 - GitHub 直连不可用时，`--github-mirror auto` 会探测国内镜像，写入系统 git 的 `url.<镜像>.insteadOf`（Ansible 的 root 任务同样生效），并预下载 `/opt/acados/bin/t_renderer`；安装完成后用 `--undo-github-mirror` 撤销。
+- 如果 GitHub 直连和 `--github-mirror` 的候选镜像都不可用，改用 `git_insteadof_cn.bash` 的离线镜像方案。
 - 最后打印推荐的 `ansible-playbook ... --skip-tags ... --ask-become-pass` 命令。
 
 注意：第三方 GitHub 镜像有可用性和供应链风险；`--github-mirror` 的改写是系统级配置，脚本会把选中的镜像记录在 `~/.config/cn_tools/github_mirror`，安装完成后可撤销。
@@ -75,3 +77,31 @@ ansible-playbook autoware.dev_env.install_dev_env \
 ```
 
 脚本不会运行 playbook 本身。
+
+## git_insteadof_cn.bash
+
+当 GitHub 直连和国内镜像都不可用时，用网络好的电脑做离线镜像，再通过系统级 git 改写让 Ansible 的 root git 任务使用本地仓库。
+
+```bash
+# 网络好的电脑：打印需要执行的 clone --mirror 命令
+./cn_tools/git_insteadof_cn.bash clone-commands
+# 按输出执行后，把 ~/src 整个目录拷到目标机同一路径
+
+# 目标机
+./cn_tools/git_insteadof_cn.bash check
+./cn_tools/git_insteadof_cn.bash apply
+./cn_tools/git_insteadof_cn.bash list
+./cn_tools/git_insteadof_cn.bash undo
+```
+
+追加自定义映射（例如 embree）：
+
+```bash
+./cn_tools/git_insteadof_cn.bash add \
+  /home/promote/src/embree https://github.com/embree/embree.git
+```
+
+- 默认根目录 `~/src`，本地仓库可以是 `~/src/acados` 或 `~/src/acados.git`。
+- 写系统级 `/etc/gitconfig`（Ansible 的 root git 任务生效），首次修改会备份为 `/etc/gitconfig.bak.cn_tools`。
+- `--mirror` 会保留所有 refs；acados 的子模块（blasfeo/hpipm/qpoases 等）也要各自 clone，否则 submodule update 仍会找网络。
+- `tera renderer` 是 release 二进制，不走 git，需要单独下载并安装到 `/opt/acados/bin/t_renderer`（`clone-commands` 里有命令）。
