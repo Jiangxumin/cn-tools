@@ -16,7 +16,7 @@
 |---|---|---|---|
 | `rosdep_update_cn.bash` | 用 TUNA/USTC 镜像初始化并更新 rosdep，绕开 GitHub raw | 是（写 `/etc/ros/rosdep`） | 默认继承环境变量，`--no-proxy` 关闭 |
 | `install_egm2008.sh` | 预装 GeographicLib EGM2008 大地水准面数据，跳过 SourceForge 下载 | 是（写 `/usr/share/GeographicLib`） | `--proxy URL` / `--no-proxy` |
-| `prepare_dev_env_cn.bash` | `install_dev_env` 安装前初始化与排雷：root/全局 pip 镜像、ansible/collection 校验、Jetson/ROS/apt/gpg/连通性检查，并输出推荐命令 | 是（写 `/etc/pip.conf`、`/root/.config/pip`；`--fix` 会改 gpg 属主、停用冲突的 `ros2.list`） | 默认继承环境变量，`--proxy URL` / `--no-proxy` |
+| `prepare_dev_env_cn.bash` | `install_dev_env` 安装前初始化与排雷：root/全局 pip 镜像、ansible/collection 校验、Jetson/ROS/apt/gpg/连通性检查，并输出推荐命令 | 是（写 `/etc/pip.conf`、`/root/.config/pip`；`--fix` 会改 gpg 属主、停用冲突的 `ros2.list`；`--github-mirror` 会写 `/etc/gitconfig`） | 默认继承环境变量，`--proxy URL` / `--no-proxy` |
 
 ## rosdep_update_cn.bash
 
@@ -51,6 +51,8 @@ echo 'export ROSDISTRO_INDEX_URL=https://mirrors.tuna.tsinghua.edu.cn/rosdistro/
 ./cn_tools/prepare_dev_env_cn.bash --fix        # 额外修复 ~/.gnupg 属主、ros2.list/.sources 冲突
 ./cn_tools/prepare_dev_env_cn.bash --dry-run    # 只检查，不写配置、不安装
 ./cn_tools/prepare_dev_env_cn.bash --proxy http://192.168.22.86:7897
+./cn_tools/prepare_dev_env_cn.bash --github-mirror auto
+./cn_tools/prepare_dev_env_cn.bash --undo-github-mirror
 ```
 
 它主要做这几件事：
@@ -60,7 +62,10 @@ echo 'export ROSDISTRO_INDEX_URL=https://mirrors.tuna.tsinghua.edu.cn/rosdistro/
 - 检查并给出 skip-tags 建议：Jetson 跳 `nvidia`、已装 ROS 跳 `ros2`、大模型下载 `artifacts` 单独执行；若 Launchpad/keyserver 不可达，会建议再跳 `agnocast`。
 - 检查 `~/.gnupg` 属主、`ros2.list`/`ros2.sources` 的 Signed-By 冲突（`--fix` 修复）。
 - 检查 GitHub、packages.ros.org、api.github.com 等关键源的连通性。
+- GitHub 直连不可用时，`--github-mirror auto` 会探测国内镜像，写入系统 git 的 `url.<镜像>.insteadOf`（Ansible 的 root 任务同样生效），并预下载 `/opt/acados/bin/t_renderer`；安装完成后用 `--undo-github-mirror` 撤销。
 - 最后打印推荐的 `ansible-playbook ... --skip-tags ... --ask-become-pass` 命令。
+
+注意：第三方 GitHub 镜像有可用性和供应链风险；`--github-mirror` 的改写是系统级配置，脚本会把选中的镜像记录在 `~/.config/cn_tools/github_mirror`，安装完成后可撤销。
 
 注意：`--skip-tags nvidia` 会连带跳过 spconv；需要时单独补装：
 

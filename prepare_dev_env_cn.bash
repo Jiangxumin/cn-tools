@@ -15,7 +15,8 @@
 #        - 已装 ROS 时建议跳过 ros2 tag（GitHub API 限流 / Signed-By 冲突）
 #        - ~/.gnupg 属主不是当前用户（agnocast 的 GPG 校验失败）
 #        - ros2.list 与 ros2.sources 同时存在（apt Signed-By 冲突）
-#   4. 检查 GitHub / Launchpad / packages.ros.org 等关键源的连通性。
+#   4. 检查 GitHub / Launchpad / packages.ros.org 等关键源的连通性；
+#      GitHub 直连不可用时可用 --github-mirror auto 探测国内镜像。
 #   5. 输出下一步推荐的 ansible-playbook 命令（含自动拼好的 skip-tags）。
 #
 # 约定与 cn_tools/README.md 一致：默认继承代理环境变量，--no-proxy 关闭；
@@ -46,6 +47,26 @@ UBUNTU_CODENAME=""
 ROS_DISTRO=""
 ROS_PRESENT=0
 IS_JETSON=0
+GITHUB_MIRROR_MODE="off"
+GITHUB_MIRROR_BASE=""
+GITHUB_MIRROR_APPLIED=0
+GITHUB_MIRROR_ACTIVE=""
+UNDO_GITHUB_MIRROR=0
+GITHUB_STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cn_tools"
+GITHUB_STATE_FILE="$GITHUB_STATE_DIR/github_mirror"
+ACADOS_VERSION_REF="refs/heads/v0.5.3"
+ACADOS_TERA_VERSION="v0.2.0"
+GITHUB_MIRROR_CANDIDATES=(
+    "https://gitclone.com/github.com/"
+    "https://ghfast.top/https://github.com/"
+    "https://gh-proxy.com/https://github.com/"
+    "https://ghproxy.net/https://github.com/"
+    "https://mirror.ghproxy.com/https://github.com/"
+    "https://github.moeyy.xyz/https://github.com/"
+    "https://gh.llkk.cc/https://github.com/"
+    "https://kkgithub.com/"
+    "https://bgithub.xyz/"
+)
 
 info() { printf '[INFO] %s\n' "$*"; }
 warn() { printf '[WARN] %s\n' "$*" >&2; WARNINGS=$((WARNINGS + 1)); }
@@ -72,6 +93,10 @@ usage() {
   --dry-run                  只检查并打印将要做的事，不写配置、不安装
   --skip-install             跳过 ansible 安装与 collection 刷新
   --apt-check                额外运行 sudo apt-get update 检查 apt 源
+  --github-mirror auto|BASE  GitHub 直连不可用时自动探测国内镜像，或使用指定前缀
+                             （如 https://ghfast.top/https://github.com/）；
+                             会写入系统 git 的 insteadOf 并预下载 tera renderer
+  --undo-github-mirror       删除本脚本写入的系统 git 镜像改写
   --repo PATH                指定 Autoware 仓库根目录（默认脚本上两级）
   -h, --help                 显示本帮助
 
@@ -79,6 +104,8 @@ usage() {
   ./cn_tools/prepare_dev_env_cn.bash
   ./cn_tools/prepare_dev_env_cn.bash --fix
   ./cn_tools/prepare_dev_env_cn.bash --proxy http://192.168.22.86:7897
+  ./cn_tools/prepare_dev_env_cn.bash --github-mirror auto
+  ./cn_tools/prepare_dev_env_cn.bash --undo-github-mirror
   ./cn_tools/prepare_dev_env_cn.bash --dry-run --apt-check
 
 说明:
@@ -86,6 +113,8 @@ usage() {
     Ansible 的 become 任务以 root（HOME=/root）运行 pip，
     不会读取普通用户的 ~/.pip/pip.conf。
   - 国内 pip 镜像是直连检查的；root 的 become 任务默认也不继承代理。
+  - --github-mirror 会修改 /etc/gitconfig（url.<镜像>.insteadOf），
+    安装完成后可用 --undo-github-mirror 撤销。
 EOF
 }
 
@@ -129,6 +158,25 @@ while [[ $# -gt 0 ]]; do
             APT_CHECK=1
             shift
             ;;
+        --github-mirror)
+            [[ $# -ge 2 ]] || usage_error "--github-mirror 需要一个参数（auto 或镜像前缀）"
+            if [[ "$2" == "auto" ]]; then
+                GITHUB_MIRROR_MODE="auto"
+            else
+                case "$2" in
+                    http://*|https://*) ;;
+                    *) usage_error "--github-mirror 需要一个 http(s) 前缀，例如 https://ghfast.top/https://github.com/" ;;
+                esac
+                GITHUB_MIRROR_MODE="base"
+                GITHUB_MIRROR_BASE="$2"
+                [[ "$GITHUB_MIRROR_BASE" == */ ]] || GITHUB_MIRROR_BASE="${GITHUB_MIRROR_BASE}/"
+            fi
+            shift 2
+            ;;
+        --undo-github-mirror)
+            UNDO_GITHUB_MIRROR=1
+            shift
+            ;;
         --repo)
             [[ $# -ge 2 ]] || usage_error "--repo 需要一个参数"
             REPO_ROOT="$(cd "$2" 2>/dev/null && pwd)" || usage_error "仓库路径不存在: $2"
@@ -145,17 +193,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ---- 前置校验 ----
-[[ -f "$REPO_ROOT/ansible-galaxy-requirements.yaml" ]] \
-    || die "在 $REPO_ROOT 找不到 ansible-galaxy-requirements.yaml（用 --repo 指定仓库根目录）"
-[[ -f "$REPO_ROOT/ansible/playbooks/install_dev_env.yaml" ]] \
-    || die "在 $REPO_ROOT 找不到 ansible/playbooks/install_dev_env.yaml"
-
 if [[ $EUID -eq 0 ]]; then
     SUDO=()
 else
     command -v sudo >/dev/null 2>&1 || die "需要 sudo 才能写入 /etc/pip.conf 和 /root/.config/pip"
     SUDO=(sudo)
-    if [[ $DRY_RUN -eq 0 || $FIX -eq 1 || $APT_CHECK -eq 1 ]]; then
+    if [[ $DRY_RUN -eq 0 || $FIX -eq 1 || $APT_CHECK -eq 1 || $UNDO_GITHUB_MIRROR -eq 1 ]]; then
         sudo -v || die "sudo 验证失败"
     fi
 fi
@@ -330,6 +373,191 @@ write_pip_conf() {
     ok "已写入 pip 配置: $f"
 }
 
+# ---- GitHub 镜像（可选，处理 GitHub 直连不稳定） ----
+github_state_read() {
+    [[ -f "$GITHUB_STATE_FILE" ]] || return 0
+    head -n 1 "$GITHUB_STATE_FILE" 2>/dev/null || true
+}
+
+github_state_write() {
+    mkdir -p "$GITHUB_STATE_DIR"
+    printf '%s\n' "$1" > "$GITHUB_STATE_FILE"
+}
+
+github_direct_ok() {
+    local out
+    # 必须直连验证：Ansible 的 become 任务拿不到代理变量，
+    # 不能因为“普通 shell 里代理可用”就跳过镜像。
+    out="$( "${DIRECT_ENV[@]}" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+        GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote \
+        https://github.com/acados/acados.git "$ACADOS_VERSION_REF" 2>/dev/null )" || return 1
+    [[ -n "$out" ]] || return 1
+    out="$( "${DIRECT_ENV[@]}" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+        GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote \
+        https://github.com/acados/blasfeo.git 2>/dev/null )" || return 1
+    [[ -n "$out" ]]
+}
+
+github_mirror_ok() {
+    local base="$1" out
+    out="$( "${DIRECT_ENV[@]}" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+        GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote \
+        "${base}acados/acados.git" "$ACADOS_VERSION_REF" 2>/dev/null )" || return 1
+    [[ -n "$out" ]] || return 1
+    out="$( "${DIRECT_ENV[@]}" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+        GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote \
+        "${base}acados/blasfeo.git" 2>/dev/null )" || return 1
+    [[ -n "$out" ]]
+}
+
+github_asset_arch() {
+    case "$(uname -m)" in
+        aarch64|arm64) printf 'arm64' ;;
+        x86_64|amd64)  printf 'amd64' ;;
+        *)             return 1 ;;
+    esac
+}
+
+github_install_tera() {
+    local arch b url tmp desc found
+    arch="$(github_asset_arch)" || {
+        warn "不支持的架构 $(uname -m)，跳过 tera renderer 预下载"
+        return 0
+    }
+    if [[ -e /opt/acados/bin/t_renderer ]]; then
+        desc="$(file -b /opt/acados/bin/t_renderer 2>/dev/null || true)"
+        if [[ "$desc" == *ELF* ]] \
+            && { [[ "$arch" == "arm64" && "$desc" == *aarch64* ]] || [[ "$arch" == "amd64" && "$desc" == *x86-64* ]]; }; then
+            ok "已存在 /opt/acados/bin/t_renderer（$desc），跳过预下载"
+            return 0
+        fi
+        warn "现有 /opt/acados/bin/t_renderer 不是当前架构的 ELF，准备替换"
+    fi
+    if [[ $DRY_RUN -eq 1 ]]; then
+        info "[dry-run] 如 /opt/acados/bin/t_renderer 不存在，将尝试预下载 t_renderer-${ACADOS_TERA_VERSION}-linux-${arch}"
+        return 0
+    fi
+    for b in "$GITHUB_MIRROR_ACTIVE" "${GITHUB_MIRROR_CANDIDATES[@]}"; do
+        [[ -n "$b" ]] || continue
+        url="${b}acados/tera_renderer/releases/download/${ACADOS_TERA_VERSION}/t_renderer-${ACADOS_TERA_VERSION}-linux-${arch}"
+        tmp="$(mktemp)"
+        found=0
+        if "${DIRECT_ENV[@]}" curl -fL --retry 2 --connect-timeout 10 --max-time 300 -o "$tmp" "$url" >/dev/null 2>&1; then
+            desc="$(file -b "$tmp" 2>/dev/null || true)"
+            if [[ "$desc" == *ELF* ]]; then
+                if [[ "$arch" == "arm64" && "$desc" == *aarch64* ]]; then
+                    found=1
+                elif [[ "$arch" == "amd64" && "$desc" == *x86-64* ]]; then
+                    found=1
+                fi
+            fi
+        fi
+        if [[ $found -eq 1 ]]; then
+            "${SUDO[@]}" install -d -m 0755 /opt/acados/bin
+            "${SUDO[@]}" install -m 0755 "$tmp" /opt/acados/bin/t_renderer
+            rm -f "$tmp"
+            ok "已预下载 /opt/acados/bin/t_renderer（镜像: $b）"
+            return 0
+        fi
+        rm -f "$tmp"
+    done
+    warn "所有镜像都未能提供可用的 tera renderer"
+    return 1
+}
+
+undo_github_mirror() {
+    local base
+    base="$(github_state_read)"
+    if [[ -z "$base" ]]; then
+        warn "没有找到本脚本记录的 GitHub 镜像（$GITHUB_STATE_FILE）"
+        info "当前系统 git 的 url.*.insteadOf 配置："
+        "${SUDO[@]}" git config --system --get-regexp '^url\.' 2>/dev/null | sed 's/^/  /' || true
+        return 0
+    fi
+    if [[ $DRY_RUN -eq 1 ]]; then
+        info "[dry-run] 将删除系统 git 改写: url.${base}.insteadOf"
+        return 0
+    fi
+    if "${SUDO[@]}" git config --system --unset-all "url.${base}.insteadOf" 2>/dev/null; then
+        ok "已删除系统 git 改写: https://github.com/ -> $base"
+    else
+        warn "系统配置中没有找到 $base，可能已被手动删除"
+    fi
+    rm -f "$GITHUB_STATE_FILE"
+    GITHUB_MIRROR_APPLIED=0
+    GITHUB_MIRROR_ACTIVE=""
+    info "GitHub 已恢复为直连（或你原先的配置）"
+}
+
+setup_github_mirror() {
+    [[ "$GITHUB_MIRROR_MODE" != "off" ]] || return 0
+    if ! have git || ! have curl; then
+        warn "缺少 git 或 curl，无法配置 GitHub 镜像"
+        return 0
+    fi
+
+    local base old_base b out
+    old_base="$(github_state_read)"
+
+    if [[ "$GITHUB_MIRROR_MODE" == "base" ]]; then
+        base="$GITHUB_MIRROR_BASE"
+        if github_mirror_ok "$base"; then
+            ok "指定 GitHub 镜像可用: $base"
+        else
+            warn "指定 GitHub 镜像当前不可用: $base（仍会写入配置）"
+        fi
+    else
+        if github_direct_ok; then
+            ok "GitHub 直连可用，跳过镜像配置"
+            if [[ -n "$old_base" ]]; then
+                info "检测到本脚本之前写入的镜像，移除后恢复直连"
+                undo_github_mirror
+            fi
+            return 0
+        fi
+        info "GitHub 直连不可用，探测国内镜像 ..."
+        base=""
+        for b in "${GITHUB_MIRROR_CANDIDATES[@]}"; do
+            if github_mirror_ok "$b"; then
+                base="$b"
+                break
+            fi
+            info "不可用: $b"
+        done
+        if [[ -z "$base" ]]; then
+            err "没有可用的 GitHub 镜像；acados 的 clone / tera 下载会失败"
+            return 0
+        fi
+        ok "选择 GitHub 镜像: $base"
+    fi
+
+    if [[ $DRY_RUN -eq 1 ]]; then
+        info "[dry-run] 将执行: git config --system url.${base}.insteadOf https://github.com/"
+        return 0
+    fi
+
+    if [[ -n "$old_base" && "$old_base" != "$base" ]]; then
+        "${SUDO[@]}" git config --system --unset-all "url.${old_base}.insteadOf" 2>/dev/null || true
+    fi
+    "${SUDO[@]}" git config --system "url.${base}.insteadOf" "https://github.com/"
+    github_state_write "$base"
+    GITHUB_MIRROR_APPLIED=1
+    GITHUB_MIRROR_ACTIVE="$base"
+    ok "系统 git 已改写: https://github.com/ -> $base"
+
+    out="$( "${DIRECT_ENV[@]}" GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote \
+        https://github.com/acados/acados.git "$ACADOS_VERSION_REF" 2>/dev/null || true )"
+    if [[ -n "$out" ]]; then
+        ok "改写验证通过（git ls-remote acados）"
+    else
+        warn "改写后 git ls-remote 仍失败，请检查镜像或运行 --undo-github-mirror"
+    fi
+
+    if ! github_install_tera; then
+        warn "tera renderer 预下载失败；playbook 的 Download tera renderer 任务可能失败"
+    fi
+}
+
 # ---- ansible / collection ----
 ensure_ansible() {
     if have ansible-playbook; then
@@ -476,10 +704,14 @@ check_network() {
     # GitHub：acados 角色会 clone https://github.com/acados/acados.git
     if ! have git; then
         warn "未找到 git，acados 角色会失败"
-    elif "${NET_ENV[@]}" GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote --heads https://github.com/acados/acados.git >/dev/null 2>&1; then
-        ok "GitHub (acados.git) 可达"
+    elif "${NET_ENV[@]}" GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads https://github.com/acados/acados.git >/dev/null 2>&1; then
+        if [[ $GITHUB_MIRROR_APPLIED -eq 1 && -n "$GITHUB_MIRROR_ACTIVE" ]]; then
+            ok "GitHub 经镜像可达: $GITHUB_MIRROR_ACTIVE"
+        else
+            ok "GitHub (acados.git) 可达"
+        fi
     else
-        warn "GitHub (acados.git) 不可达：acados 角色会 git clone 失败；请配置代理或确认 root 的 git 代理"
+        warn "GitHub (acados.git) 不可达：acados 角色会 git clone 失败；可尝试 --github-mirror auto"
     fi
 
     # ROS apt 源：ros2_dev_tools 等角色会 apt 安装
@@ -524,6 +756,21 @@ check_disk() {
 }
 
 # ---- 主流程 ----
+if [[ $UNDO_GITHUB_MIRROR -eq 1 ]]; then
+    undo_github_mirror
+    exit 0
+fi
+
+[[ -f "$REPO_ROOT/ansible-galaxy-requirements.yaml" ]] \
+    || die "在 $REPO_ROOT 找不到 ansible-galaxy-requirements.yaml（用 --repo 指定仓库根目录）"
+[[ -f "$REPO_ROOT/ansible/playbooks/install_dev_env.yaml" ]] \
+    || die "在 $REPO_ROOT 找不到 ansible/playbooks/install_dev_env.yaml"
+
+GITHUB_MIRROR_ACTIVE="$(github_state_read)"
+if [[ -n "$GITHUB_MIRROR_ACTIVE" ]]; then
+    GITHUB_MIRROR_APPLIED=1
+fi
+
 detect_os
 detect_platform
 select_mirror
@@ -541,6 +788,7 @@ fi
 
 ensure_ansible
 ensure_collection
+setup_github_mirror
 detect_ros
 check_gpg
 check_apt_ros_conflict
@@ -577,6 +825,11 @@ if [[ $DRY_RUN -eq 1 ]]; then
 else
     printf '  root pip 配置   : /etc/pip.conf, /root/.config/pip/pip.conf\n'
 fi
+if [[ $GITHUB_MIRROR_APPLIED -eq 1 && -n "$GITHUB_MIRROR_ACTIVE" ]]; then
+    printf '  GitHub 镜像     : %s（已应用）\n' "$GITHUB_MIRROR_ACTIVE"
+else
+    printf '  GitHub 镜像     : 未启用\n'
+fi
 printf '  建议 skip-tags  : %s\n' "$skip_str"
 printf '  警告 / 错误     : %d / %d\n' "$WARNINGS" "$ERRORS"
 
@@ -604,6 +857,14 @@ artifacts（ML 模型，约 10–20 GB）建议网络好时单独执行：
 
 注意：本脚本只做安装前初始化与检查，不会运行 playbook。
 EOF
+
+if [[ $GITHUB_MIRROR_APPLIED -eq 1 ]]; then
+    cat <<EOF
+
+安装完成后如需恢复 GitHub 直连：
+  "$SCRIPT_DIR/prepare_dev_env_cn.bash" --undo-github-mirror
+EOF
+fi
 
 if [[ $ERRORS -gt 0 ]]; then
     printf '\n' >&2
