@@ -346,6 +346,11 @@ ensure_ansible() {
         return 0
     fi
 
+    if [[ $SKIP_INSTALL -eq 1 ]]; then
+        info "未找到 ansible-playbook；已指定 --skip-install，跳过安装"
+        return 0
+    fi
+
     info "未找到 ansible-playbook，准备安装 pipx 版 ansible 10.x"
     if [[ $DRY_RUN -eq 1 ]]; then
         info "[dry-run] 将执行: PIP_INDEX_URL=$MIRROR_URL pipx install --include-deps --force 'ansible==10.*'"
@@ -471,7 +476,7 @@ check_network() {
     # GitHub：acados 角色会 clone https://github.com/acados/acados.git
     if ! have git; then
         warn "未找到 git，acados 角色会失败"
-    elif "${NET_ENV[@]}" timeout 20 git ls-remote --heads https://github.com/acados/acados.git >/dev/null 2>&1; then
+    elif "${NET_ENV[@]}" GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote --heads https://github.com/acados/acados.git >/dev/null 2>&1; then
         ok "GitHub (acados.git) 可达"
     else
         warn "GitHub (acados.git) 不可达：acados 角色会 git clone 失败；请配置代理或确认 root 的 git 代理"
@@ -567,7 +572,11 @@ printf '  Ubuntu          : %s (%s)\n' "${UBUNTU_VERSION:-未知}" "${UBUNTU_COD
 printf '  架构            : %s%s\n' "$(uname -m)" "$arch_note"
 printf '  ROS 2           : %s\n' "$ros_note"
 printf '  pip 镜像        : %s (%s)\n' "$MIRROR_PREF" "$MIRROR_URL"
-printf '  root pip 配置   : /etc/pip.conf, /root/.config/pip/pip.conf\n'
+if [[ $DRY_RUN -eq 1 ]]; then
+    printf '  root pip 配置   : (dry-run，未写入)\n'
+else
+    printf '  root pip 配置   : /etc/pip.conf, /root/.config/pip/pip.conf\n'
+fi
 printf '  建议 skip-tags  : %s\n' "$skip_str"
 printf '  警告 / 错误     : %d / %d\n' "$WARNINGS" "$ERRORS"
 
