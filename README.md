@@ -16,6 +16,7 @@
 |---|---|---|---|
 | `rosdep_update_cn.bash` | 用 TUNA/USTC 镜像初始化并更新 rosdep，绕开 GitHub raw | 是（写 `/etc/ros/rosdep`） | 默认继承环境变量，`--no-proxy` 关闭 |
 | `install_egm2008.sh` | 预装 GeographicLib EGM2008 大地水准面数据，跳过 SourceForge 下载 | 是（写 `/usr/share/GeographicLib`） | `--proxy URL` / `--no-proxy` |
+| `install_tera_renderer.sh` | 安装 acados tera renderer（t_renderer）到 `/opt/acados/bin/t_renderer`；支持国内加速前缀、`--from-file` 离线安装和 `--sha256` 校验 | 是（写 `/opt/acados/bin`） | `--proxy URL` / `--no-proxy` |
 | `prepare_dev_env_cn.bash` | `install_dev_env` 安装前初始化与排雷：root/全局 pip 镜像、ansible/collection 校验、Jetson/ROS/apt/gpg/连通性检查，并输出推荐命令 | 是（写 `/etc/pip.conf`、`/root/.config/pip`；`--fix` 会改 gpg 属主、停用冲突的 `ros2.list`；`--github-mirror` 会写 `/etc/gitconfig`） | 默认继承环境变量，`--proxy URL` / `--no-proxy` |
 | `git_insteadof_cn.bash` | 离线 GitHub：用 `url.<本地路径>.insteadOf` 把仓库指向从网络好的机器拷来的 `git clone --mirror`；支持 apply/add/check/list/undo/clone-commands | 是（写 `/etc/gitconfig`） | 不涉及 |
 
@@ -41,6 +42,22 @@ echo 'export ROSDISTRO_INDEX_URL=https://mirrors.tuna.tsinghua.edu.cn/rosdistro/
 ./cn_tools/install_egm2008.sh               # 已安装则跳过
 ./cn_tools/install_egm2008.sh --force       # 强制重装
 ```
+
+## install_tera_renderer.sh
+
+安装 acados 的 tera renderer 二进制，默认 `/opt/acados/bin/t_renderer`：
+
+```bash
+./cn_tools/install_tera_renderer.sh --help
+./cn_tools/install_tera_renderer.sh                 # 自动 arm64/amd64，尝试加速前缀
+./cn_tools/install_tera_renderer.sh --from-file ~/t_renderer-v0.2.0-linux-arm64
+./cn_tools/install_tera_renderer.sh --proxy http://192.168.22.86:7897
+./cn_tools/install_tera_renderer.sh --no-proxy
+```
+
+- 默认版本 `v0.2.0`；已存在且是当前架构的有效 ELF 会跳过，`--force` 强制重装。
+- 加速前缀都不可用时，在网络好的机器下载 `t_renderer-v0.2.0-linux-arm64`，再用 `--from-file` 安装。
+- acados 角色的 `get_url` 默认 `force: no`，检测到该文件存在会跳过下载。
 
 ## prepare_dev_env_cn.bash
 

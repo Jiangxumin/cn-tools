@@ -394,7 +394,7 @@ do_check() {
         fi
     else
         warn "缺少 /opt/acados/bin/t_renderer；playbook 会尝试直连 GitHub 下载"
-        info "在网络好的机器上下载 t_renderer-${ACADOS_TERA_VERSION}-linux-arm64，再 install -m 0755 到该路径"
+        info "在网络好的机器上下载 t_renderer-${ACADOS_TERA_VERSION}-linux-arm64，再用 install_tera_renderer.sh --from-file 安装"
     fi
 
     if [[ $missing -gt 0 ]]; then
@@ -472,7 +472,11 @@ tera renderer 是 release 二进制，不走 git，需要单独下载：
 
   curl -fLO "https://github.com/acados/tera_renderer/releases/download/${ACADOS_TERA_VERSION}/t_renderer-${ACADOS_TERA_VERSION}-linux-arm64"
 
-拷到目标机后：
+拷到目标机后，用安装脚本（推荐）：
+
+  ./cn_tools/install_tera_renderer.sh --from-file ./t_renderer-${ACADOS_TERA_VERSION}-linux-arm64
+
+也可以手动：
 
   sudo install -d -m 0755 /opt/acados/bin
   sudo install -m 0755 t_renderer-${ACADOS_TERA_VERSION}-linux-arm64 /opt/acados/bin/t_renderer
