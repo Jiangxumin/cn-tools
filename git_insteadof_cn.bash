@@ -26,8 +26,8 @@ ACADOS_TERA_VERSION="v0.2.0"
 
 BUILTIN_REPOS=(
     "acados|https://github.com/acados/acados.git"
-    "blasfeo|https://github.com/acados/blasfeo.git"
-    "hpipm|https://github.com/acados/hpipm.git"
+    "blasfeo|https://github.com/giaf/blasfeo.git"
+    "hpipm|https://github.com/giaf/hpipm.git"
     "qpoases|https://github.com/acados/qpoases.git"
     "embree|https://github.com/embree/embree.git"
 )
