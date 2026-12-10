@@ -16,6 +16,7 @@
 |---|---|---|---|
 | `rosdep_update_cn.bash` | 用 TUNA/USTC 镜像初始化并更新 rosdep，绕开 GitHub raw | 是（写 `/etc/ros/rosdep`） | 默认继承环境变量，`--no-proxy` 关闭 |
 | `install_egm2008.sh` | 预装 GeographicLib EGM2008 大地水准面数据，跳过 SourceForge 下载 | 是（写 `/usr/share/GeographicLib`） | `--proxy URL` / `--no-proxy` |
+| `prepare_dev_env_cn.bash` | `install_dev_env` 安装前初始化与排雷：root/全局 pip 镜像、ansible/collection 校验、Jetson/ROS/apt/gpg/连通性检查，并输出推荐命令 | 是（写 `/etc/pip.conf`、`/root/.config/pip`；`--fix` 会改 gpg 属主、停用冲突的 `ros2.list`） | 默认继承环境变量，`--proxy URL` / `--no-proxy` |
 
 ## rosdep_update_cn.bash
 
@@ -39,3 +40,33 @@ echo 'export ROSDISTRO_INDEX_URL=https://mirrors.tuna.tsinghua.edu.cn/rosdistro/
 ./cn_tools/install_egm2008.sh               # 已安装则跳过
 ./cn_tools/install_egm2008.sh --force       # 强制重装
 ```
+
+## prepare_dev_env_cn.bash
+
+在运行 `ansible-playbook autoware.dev_env.install_dev_env` 之前执行，完成国内网络初始化并提前排掉已知阻断项：
+
+```bash
+./cn_tools/prepare_dev_env_cn.bash --help
+./cn_tools/prepare_dev_env_cn.bash              # 初始化 pip 镜像、刷新 collection、跑检查
+./cn_tools/prepare_dev_env_cn.bash --fix        # 额外修复 ~/.gnupg 属主、ros2.list/.sources 冲突
+./cn_tools/prepare_dev_env_cn.bash --dry-run    # 只检查，不写配置、不安装
+./cn_tools/prepare_dev_env_cn.bash --proxy http://192.168.22.86:7897
+```
+
+它主要做这几件事：
+
+- 给 `/etc/pip.conf` 和 `/root/.config/pip/pip.conf` 写入国内 pip 镜像（TUNA → USTC → 阿里云自动选择）。Ansible 的 become 任务以 root（`HOME=/root`）运行 pip，读不到普通用户的 `~/.pip/pip.conf`，这是 `scipy (from versions: none)` 的根因。
+- 确认 ansible 10.x 可用，并执行 `ansible-galaxy collection install -f -r ansible-galaxy-requirements.yaml`。
+- 检查并给出 skip-tags 建议：Jetson 跳 `nvidia`、已装 ROS 跳 `ros2`、大模型下载 `artifacts` 单独执行；若 Launchpad/keyserver 不可达，会建议再跳 `agnocast`。
+- 检查 `~/.gnupg` 属主、`ros2.list`/`ros2.sources` 的 Signed-By 冲突（`--fix` 修复）。
+- 检查 GitHub、packages.ros.org、api.github.com 等关键源的连通性。
+- 最后打印推荐的 `ansible-playbook ... --skip-tags ... --ask-become-pass` 命令。
+
+注意：`--skip-tags nvidia` 会连带跳过 spconv；需要时单独补装：
+
+```bash
+ansible-playbook autoware.dev_env.install_dev_env \
+  --tags spconv -e spconv_is_jetson=true --ask-become-pass
+```
+
+脚本不会运行 playbook 本身。
