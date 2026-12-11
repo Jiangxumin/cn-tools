@@ -1,0 +1,15 @@
+diff --git a/src/cuda_mem_pool_context.cpp b/src/cuda_mem_pool_context.cpp
+--- a/src/cuda_mem_pool_context.cpp
++++ b/src/cuda_mem_pool_context.cpp
+@@ -39,7 +39,10 @@ CudaMemPoolContext::CudaMemPoolContext()
+   CUDA_BLACKBOARD_CHECK_CUDA_ERROR(cudaStreamCreateWithFlags(&free_stream_, cudaStreamNonBlocking));
+
+   int device_id = 0;
+-  CUDA_BLACKBOARD_CHECK_CUDA_ERROR(cudaStreamGetDevice(stream_, &device_id));
++  // CUDA 12.6 does not provide cudaStreamGetDevice. The streams above were
++  // created on the current device, so cudaGetDevice returns the same device
++  // here (no device switch happens in between).
++  CUDA_BLACKBOARD_CHECK_CUDA_ERROR(cudaGetDevice(&device_id));
+
+   cudaMemPoolProps pool_props = {};
+   pool_props.allocType = cudaMemAllocationTypePinned;

@@ -128,3 +128,16 @@ ansible-playbook autoware.dev_env.install_dev_env \
 - `--mirror` 会保留所有 refs；acados 的子模块（blasfeo/hpipm/qpoases、Clarabel.cpp、test_data 等）也要各自 clone，否则 submodule update 仍会找网络。`clone-commands` 会从 acados 的 `.gitmodules` 自动补全这个列表。
 - 本地路径子模块需要 `protocol.file.allow=always`（Git ≥2.38 默认禁止子模块使用 `file` 传输）；`apply` 会设置，`undo` 会在本脚本设置过时撤销。
 - `tera renderer` 是 release 二进制，不走 git，需要单独下载并安装到 `/opt/acados/bin/t_renderer`（`clone-commands` 里有命令）。
+
+## 问题解决记录
+
+| 文档 | 内容 |
+|---|---|
+| `rosdep-pacmod3-yamale.md` | rosdep 无法解析 `pacmod3_msgs` / `python-yamale-pip` 的原因与处理 |
+| `cuda126-cuda-blackboard.md` | CUDA 12.6 下 `cuda_blackboard` 编译失败（`cudaStreamGetDevice`）的原因、补丁与重建步骤 |
+
+## patches/
+
+| 补丁 | 用途 |
+|---|---|
+| `cuda_blackboard-cuda126.patch` | 让 `cuda_blackboard` 0.4.0 在 CUDA 12.6 上编译：`cudaStreamGetDevice` 在 12.6 不存在，改用 `cudaGetDevice` |
