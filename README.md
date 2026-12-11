@@ -135,6 +135,7 @@ ansible-playbook autoware.dev_env.install_dev_env \
 |---|---|
 | `rosdep-pacmod3-yamale.md` | rosdep 无法解析 `pacmod3_msgs` / `python-yamale-pip` 的原因与处理 |
 | `cuda126-cuda-blackboard.md` | CUDA 12.6 下 `cuda_blackboard` 编译失败（`cudaStreamGetDevice`）的原因、补丁与重建步骤 |
+| `openscenario-boost-json-offline.md` | `openscenario_interpreter` 构建时 FetchContent 拉取 boostorg/json 失败的离线处理 |
 
 ## patches/
 
