@@ -7,7 +7,7 @@
 #
 # 默认安装路径: /usr/share/GeographicLib/geoids/egm2008-1.pgm
 #
-# 用法: ./install_egm2008.sh [--proxy URL | --no-proxy] [--force] [--model NAME]
+# 用法: ./install_egm2008.sh [--proxy URL | --no-proxy] [--from-file FILE] [--force] [--model NAME]
 
 set -euo pipefail
 
@@ -19,6 +19,7 @@ FORCE=0
 NO_PROXY_MODE=0
 PROXY_SET=0
 PROXY=""
+FROM_FILE=""
 DOWNLOADER=""
 
 info() { printf '[INFO] %s\n' "$*"; }
@@ -32,7 +33,8 @@ usage() {
 选项:
   --model NAME   要安装的模型，默认 egm2008-1
   --proxy URL    显式指定 HTTP 代理（默认读取 http_proxy/https_proxy 等环境变量）
-  --no-proxy     不使用代理
+  --no-proxy     不使用代理（同时清掉 aria2c 读取的代理环境变量）
+  --from-file F  使用已下载的本地 .tar.bz2 归档安装（离线场景，不联网）
   --force        即使已安装也重新下载安装
   -h, --help     显示本帮助
 
@@ -41,6 +43,10 @@ usage() {
   ./install_egm2008.sh
 
   ./install_egm2008.sh --proxy http://192.168.22.86:7897
+  ./install_egm2008.sh --no-proxy
+
+  # 离线：在网络好的机器下载后拷过来
+  ./install_egm2008.sh --from-file ./egm2008-1.tar.bz2
 
   # 直连 SourceForge 镜像测试
   ./install_egm2008.sh --no-proxy
@@ -66,6 +72,11 @@ while [[ $# -gt 0 ]]; do
             PROXY_SET=1
             NO_PROXY_MODE=1
             shift
+            ;;
+        --from-file)
+            [[ $# -ge 2 ]] || die "--from-file 需要一个参数"
+            FROM_FILE="$2"
+            shift 2
             ;;
         --force)
             FORCE=1
@@ -131,7 +142,15 @@ download_aria2() {
     if [[ -n "$PROXY" ]]; then
         args+=(--all-proxy="$PROXY")
     fi
-    aria2c "${args[@]}" "$url"
+    # aria2c 自己会读取 http_proxy/all_proxy 等环境变量；
+    # --no-proxy 或显式 --proxy 时必须清掉，避免继续使用失效代理。
+    if [[ -n "$PROXY" || $NO_PROXY_MODE -eq 1 ]]; then
+        env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
+            -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY \
+            aria2c "${args[@]}" "$url"
+    else
+        aria2c "${args[@]}" "$url"
+    fi
 }
 
 download_curl() {
@@ -241,6 +260,42 @@ else
     sudo -v || die "sudo 验证失败"
 fi
 
+# ---- 空间需求与目标路径 ----
+case "$MODEL" in
+    egm2008-1)   NEED_WORK_MB=300; NEED_DEST_MB=600 ;;
+    egm2008-2_5) NEED_WORK_MB=100; NEED_DEST_MB=150 ;;
+    *)           NEED_WORK_MB=100; NEED_DEST_MB=100 ;;
+esac
+DEST_CHECK_PATH="/usr/share"
+if [[ -d "$PARENT_DIR" ]]; then
+    DEST_CHECK_PATH="$PARENT_DIR"
+fi
+
+# ---- 离线：直接使用本地归档 ----
+if [[ -n "$FROM_FILE" ]]; then
+    [[ -f "$FROM_FILE" ]] || die "文件不存在: $FROM_FILE"
+    info "使用本地归档: $FROM_FILE"
+    check_free_mb "$DEST_CHECK_PATH" "$NEED_DEST_MB"
+    mkdir -p "$WORK_ROOT" 2>/dev/null || true
+    WORK_DIR="$(mktemp -d "${WORK_ROOT}/${MODEL}.XXXXXX")" \
+        || die "无法创建临时目录: $WORK_ROOT"
+    cleanup() { rm -rf -- "$WORK_DIR"; }
+    trap cleanup EXIT
+    ARCHIVE="$FROM_FILE"
+    LISTING="$WORK_DIR/listing.txt"
+
+    validate_archive "$ARCHIVE" || die "本地归档校验失败: $FROM_FILE"
+    extract_archive "$ARCHIVE" || die "解压失败: $FROM_FILE"
+    verify_pgm "$DEST_FILE" || die "安装结果校验失败: $DEST_FILE"
+
+    info "安装成功: $DEST_FILE"
+    ls -lh "$DEST_FILE" || true
+    if [[ "$MODEL" == "egm2008-1" ]]; then
+        info "Autoware 的 geographiclib 角色会检测到该文件并跳过下载。"
+    fi
+    exit 0
+fi
+
 # ---- 选择下载工具 ----
 if command -v aria2c >/dev/null 2>&1; then
     DOWNLOADER=aria2c
@@ -255,13 +310,7 @@ else
 fi
 info "下载工具: $DOWNLOADER"
 
-# ---- 工作目录与空间检查 ----
-case "$MODEL" in
-    egm2008-1)   NEED_WORK_MB=300; NEED_DEST_MB=600 ;;
-    egm2008-2_5) NEED_WORK_MB=100; NEED_DEST_MB=150 ;;
-    *)           NEED_WORK_MB=100; NEED_DEST_MB=100 ;;
-esac
-
+# ---- 工作目录 ----
 mkdir -p "$WORK_ROOT" 2>/dev/null || true
 WORK_DIR="$(mktemp -d "${WORK_ROOT}/${MODEL}.XXXXXX")" \
     || die "无法创建临时目录: $WORK_ROOT"
@@ -272,8 +321,6 @@ ARCHIVE="$WORK_DIR/${MODEL}.tar.bz2"
 LISTING="$WORK_DIR/listing.txt"
 
 check_free_mb "$WORK_DIR" "$NEED_WORK_MB"
-DEST_CHECK_PATH="/usr/share"
-[[ -d "$PARENT_DIR" ]] && DEST_CHECK_PATH="$PARENT_DIR"
 check_free_mb "$DEST_CHECK_PATH" "$NEED_DEST_MB"
 
 MIRRORS=(
@@ -310,7 +357,7 @@ for url in "${MIRRORS[@]}"; do
 done
 
 if [[ $ok -ne 1 ]]; then
-    die "所有镜像都失败了。请检查网络/代理（可试 --proxy URL 或 --no-proxy）后重试"
+    die "所有镜像都失败了。请检查网络/代理（可试 --proxy URL 或 --no-proxy），或下载 ${MODEL}.tar.bz2 后用 --from-file 安装"
 fi
 
 info "安装成功: $DEST_FILE"

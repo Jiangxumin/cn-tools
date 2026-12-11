@@ -41,7 +41,12 @@ echo 'export ROSDISTRO_INDEX_URL=https://mirrors.tuna.tsinghua.edu.cn/rosdistro/
 ./cn_tools/install_egm2008.sh --help
 ./cn_tools/install_egm2008.sh               # 已安装则跳过
 ./cn_tools/install_egm2008.sh --force       # 强制重装
+./cn_tools/install_egm2008.sh --no-proxy    # 环境里有失效代理时
+./cn_tools/install_egm2008.sh --from-file ./egm2008-1.tar.bz2   # 离线安装
 ```
+
+- `--no-proxy` 会同时清掉 aria2c 读取的代理环境变量，避免继续走失效代理。
+- 离线：在网络好的机器下载 `egm2008-1.tar.bz2`，拷到本机后用 `--from-file` 安装。
 
 ## install_tera_renderer.sh
 
