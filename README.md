@@ -142,3 +142,4 @@ ansible-playbook autoware.dev_env.install_dev_env \
 | 补丁 | 用途 |
 |---|---|
 | `cuda_blackboard-cuda126.patch` | 让 `cuda_blackboard` 0.4.0 在 CUDA 12.6 上编译：`cudaStreamGetDevice` 在 12.6 不存在，改用 `cudaGetDevice` |
+| `autoware_tensorrt_plugins-no-spconv.patch` | 无 spconv 时让 `autoware_tensorrt_plugins` 仍调用 `ament_auto_package()`，生成 `local_setup.bash`，避免 `source install/setup.bash` 失败 |

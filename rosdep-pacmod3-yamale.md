@@ -108,6 +108,19 @@ find src -type d -name pacmod_interface
 touch <找到的 pacmod_interface 目录>/COLCON_IGNORE
 ```
 
+注意：ROS 2/colcon 使用的是 `COLCON_IGNORE`（或 `AMENT_IGNORE`），
+不是 ROS 1 的 `CATKIN_IGNORE`。本机路径：
+
+```text
+src/vehicle/external/pacmod_interface/pacmod_interface/COLCON_IGNORE
+```
+
+已失败过的构建产物可以清掉：
+
+```bash
+rm -rf build/pacmod_interface install/pacmod_interface
+```
+
 然后 rosdep 跳过：
 
 ```bash
