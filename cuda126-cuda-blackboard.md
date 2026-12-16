@@ -30,7 +30,7 @@ cat /usr/local/cuda/version.json | grep -m1 '"version"'
 
 ## 解决方案：应用本地补丁（推荐）
 
-补丁文件：`src/cn_tools/patches/cuda_blackboard-cuda126.patch`
+补丁文件：`src/cn-tools/patches/cuda_blackboard-cuda126.patch`
 
 它把：
 
@@ -51,7 +51,7 @@ CUDA_BLACKBOARD_CHECK_CUDA_ERROR(cudaGetDevice(&device_id));
 
 ```bash
 cd ~/autoware-2.0.0/src/universe/external/cuda_blackboard
-git apply ~/autoware-2.0.0/src/cn_tools/patches/cuda_blackboard-cuda126.patch
+git apply ~/autoware-2.0.0/src/cn-tools/patches/cuda_blackboard-cuda126.patch
 
 # 确认改动
 git diff -- src/cuda_mem_pool_context.cpp
@@ -63,7 +63,7 @@ git diff -- src/cuda_mem_pool_context.cpp
 ```bash
 # 已应用：输出为空、退出码 0
 git apply --reverse --check \
-  ~/autoware-2.0.0/src/cn_tools/patches/cuda_blackboard-cuda126.patch
+  ~/autoware-2.0.0/src/cn-tools/patches/cuda_blackboard-cuda126.patch
 ```
 
 需要从干净状态重新打补丁时：
@@ -71,7 +71,7 @@ git apply --reverse --check \
 ```bash
 cd ~/autoware-2.0.0/src/universe/external/cuda_blackboard
 git checkout -- src/cuda_mem_pool_context.cpp
-git apply ~/autoware-2.0.0/src/cn_tools/patches/cuda_blackboard-cuda126.patch
+git apply ~/autoware-2.0.0/src/cn-tools/patches/cuda_blackboard-cuda126.patch
 ```
 
 ## 重建

@@ -19,7 +19,7 @@
 #      GitHub 直连不可用时可用 --github-mirror auto 探测国内镜像。
 #   5. 输出下一步推荐的 ansible-playbook 命令（含自动拼好的 skip-tags）。
 #
-# 约定与 cn_tools/README.md 一致：默认继承代理环境变量，--no-proxy 关闭；
+# 约定与 cn-tools/README.md 一致：默认继承代理环境变量，--no-proxy 关闭；
 # 需要 sudo 的操作会先执行 sudo -v。
 #
 # 用法: ./prepare_dev_env_cn.bash [选项]（--help 查看全部）
@@ -52,7 +52,7 @@ GITHUB_MIRROR_BASE=""
 GITHUB_MIRROR_APPLIED=0
 GITHUB_MIRROR_ACTIVE=""
 UNDO_GITHUB_MIRROR=0
-GITHUB_STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cn_tools"
+GITHUB_STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cn-tools"
 GITHUB_STATE_FILE="$GITHUB_STATE_DIR/github_mirror"
 ACADOS_VERSION_REF="refs/heads/v0.5.3"
 ACADOS_TERA_VERSION="v0.2.0"
@@ -101,12 +101,12 @@ usage() {
   -h, --help                 显示本帮助
 
 示例:
-  ./cn_tools/prepare_dev_env_cn.bash
-  ./cn_tools/prepare_dev_env_cn.bash --fix
-  ./cn_tools/prepare_dev_env_cn.bash --proxy http://192.168.22.86:7897
-  ./cn_tools/prepare_dev_env_cn.bash --github-mirror auto
-  ./cn_tools/prepare_dev_env_cn.bash --undo-github-mirror
-  ./cn_tools/prepare_dev_env_cn.bash --dry-run --apt-check
+  ./cn-tools/prepare_dev_env_cn.bash
+  ./cn-tools/prepare_dev_env_cn.bash --fix
+  ./cn-tools/prepare_dev_env_cn.bash --proxy http://192.168.22.86:7897
+  ./cn-tools/prepare_dev_env_cn.bash --github-mirror auto
+  ./cn-tools/prepare_dev_env_cn.bash --undo-github-mirror
+  ./cn-tools/prepare_dev_env_cn.bash --dry-run --apt-check
 
 说明:
   - pip 镜像会写入 /etc/pip.conf 和 /root/.config/pip/pip.conf。

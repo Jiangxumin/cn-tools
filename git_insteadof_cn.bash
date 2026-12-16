@@ -18,7 +18,7 @@
 set -euo pipefail
 
 DEFAULT_ROOT="${HOME}/src"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cn_tools"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cn-tools"
 DEFAULT_MAP="${CONFIG_DIR}/git-insteadof.map"
 STATE_FILE="${CONFIG_DIR}/git-insteadof.applied"
 ACADOS_REF="v0.5.3"
@@ -308,9 +308,9 @@ do_apply() {
         if [[ $DRY_RUN -eq 1 ]]; then
             info "[dry-run] git config --system url.${abs}.insteadOf ${url}"
         else
-            if [[ $backup_done -eq 0 && -f /etc/gitconfig && ! -f /etc/gitconfig.bak.cn_tools ]]; then
-                "${SUDO[@]}" cp -a /etc/gitconfig /etc/gitconfig.bak.cn_tools
-                info "已备份 /etc/gitconfig -> /etc/gitconfig.bak.cn_tools"
+            if [[ $backup_done -eq 0 && -f /etc/gitconfig && ! -f /etc/gitconfig.bak.cn-tools ]]; then
+                "${SUDO[@]}" cp -a /etc/gitconfig /etc/gitconfig.bak.cn-tools
+                info "已备份 /etc/gitconfig -> /etc/gitconfig.bak.cn-tools"
             fi
             backup_done=1
             "${SUDO[@]}" git config --system "url.${abs}.insteadOf" "$url"
@@ -528,7 +528,7 @@ tera renderer 是 release 二进制，不走 git，需要单独下载：
 
 拷到目标机后，用安装脚本（推荐）：
 
-  ./cn_tools/install_tera_renderer.sh --from-file ./t_renderer-${ACADOS_TERA_VERSION}-linux-arm64
+  ./cn-tools/install_tera_renderer.sh --from-file ./t_renderer-${ACADOS_TERA_VERSION}-linux-arm64
 
 也可以手动：
 

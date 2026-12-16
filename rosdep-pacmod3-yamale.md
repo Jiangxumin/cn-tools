@@ -63,7 +63,7 @@ echo 'yaml file:///etc/ros/rosdep/local.yaml' | \
 rosdep update
 ```
 
-注意：`src/cn_tools/rosdep_update_cn.bash` 会重写 `20-default.list`，
+注意：`src/cn-tools/rosdep_update_cn.bash` 会重写 `20-default.list`，
 以后重跑它之后要把 `local.yaml` 这一行再补回去。
 
 ## 2. pacmod3_msgs
@@ -90,7 +90,7 @@ git clone --mirror https://github.com/astuff/pacmod3_msgs.git \
   ~/src/pacmod3_msgs.git
 
 # 拷贝到 Jetson 后
-./src/cn_tools/git_insteadof_cn.bash add \
+./src/cn-tools/git_insteadof_cn.bash add \
   ~/src/pacmod3_msgs.git https://github.com/astuff/pacmod3_msgs.git
 
 # Jetson 上 clone（会被 insteadOf 改写成本地镜像）

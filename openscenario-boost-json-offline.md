@@ -55,11 +55,11 @@ git clone --mirror https://github.com/boostorg/json.git ~/src/boost_json.git
 ```bash
 cd ~/autoware-2.0.0
 
-./src/cn_tools/git_insteadof_cn.bash add \
+./src/cn-tools/git_insteadof_cn.bash add \
   ~/src/boost_json.git https://github.com/boostorg/json.git
 
 # 检查
-./src/cn_tools/git_insteadof_cn.bash check
+./src/cn-tools/git_insteadof_cn.bash check
 ```
 
 验证改写已经生效（应该完全不访问 GitHub）：
@@ -125,7 +125,7 @@ colcon build --symlink-install \
   映射应该能覆盖。
 - 其它 `FetchContent` 的 GitHub 依赖可以同样处理：
   ```bash
-  ./src/cn_tools/git_insteadof_cn.bash add \
+  ./src/cn-tools/git_insteadof_cn.bash add \
     ~/src/<name>.git https://github.com/<org>/<repo>.git
   ```
   URL 从对应包的 `CMakeLists.txt` 里查。
