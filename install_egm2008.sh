@@ -34,7 +34,7 @@ usage() {
   --model NAME   要安装的模型，默认 egm2008-1
   --proxy URL    显式指定 HTTP 代理（默认读取 http_proxy/https_proxy 等环境变量）
   --no-proxy     不使用代理（同时清掉 aria2c 读取的代理环境变量）
-  --from-file F  使用已下载的本地 .tar.bz2 归档安装（离线场景，不联网）
+  --from-file F  使用已下载的本地归档安装（支持 .tar.bz2 或 .zip，离线场景，不联网）
   --force        即使已安装也重新下载安装
   -h, --help     显示本帮助
 
@@ -45,8 +45,9 @@ usage() {
   ./install_egm2008.sh --proxy http://192.168.22.86:7897
   ./install_egm2008.sh --no-proxy
 
-  # 离线：在网络好的机器下载后拷过来
+  # 离线：在网络好的机器下载后拷过来（.tar.bz2 或 .zip 均可）
   ./install_egm2008.sh --from-file ./egm2008-1.tar.bz2
+  ./install_egm2008.sh --from-file ./egm2008-1.zip
 
   # 直连 SourceForge 镜像测试
   ./install_egm2008.sh --no-proxy
@@ -194,15 +195,39 @@ download() {
     esac
 }
 
+detect_archive_kind() {
+    local archive="$1" sig
+    sig="$(head -c 2 -- "$archive" 2>/dev/null || true)"
+    case "$sig" in
+        PK) printf 'zip' ;;
+        BZ) printf 'tar.bz2' ;;
+        *)  return 1 ;;
+    esac
+}
+
 validate_archive() {
-    local archive="$1"
+    local archive="$1" kind="$2"
 
     [[ -s "$archive" ]] || return 1
 
-    # 校验 bzip2/tar 完整性并生成文件清单，去掉可能存在的 "./" 前缀
-    if ! tar -tjf "$archive" 2>/dev/null | sed 's|^\./||' > "$LISTING"; then
-        return 1
-    fi
+    # 生成文件清单，去掉可能存在的 "./" 前缀
+    case "$kind" in
+        tar.bz2)
+            # 校验 bzip2/tar 完整性
+            if ! tar -tjf "$archive" 2>/dev/null | sed 's|^\./||' > "$LISTING"; then
+                return 1
+            fi
+            ;;
+        zip)
+            command -v unzip >/dev/null 2>&1 || { warn "校验 zip 需要 unzip，请先安装: sudo apt-get install -y unzip"; return 1; }
+            if ! unzip -Z1 "$archive" 2>/dev/null | sed 's|^\./||' > "$LISTING"; then
+                return 1
+            fi
+            ;;
+        *)
+            return 1
+            ;;
+    esac
     [[ -s "$LISTING" ]] || return 1
 
     # 拒绝绝对路径和路径穿越
@@ -225,7 +250,7 @@ validate_archive() {
 }
 
 extract_archive() {
-    local archive="$1" target
+    local archive="$1" kind="$2" target
 
     if grep -qx "geoids/${MODEL}.pgm" "$LISTING"; then
         target="$PARENT_DIR"
@@ -235,8 +260,18 @@ extract_archive() {
 
     info "解压到 $target"
     "${SUDO[@]}" mkdir -p -- "$target" || return 1
-    "${SUDO[@]}" tar --no-same-owner --no-same-permissions \
-        -xjf "$archive" -C "$target" || return 1
+    case "$kind" in
+        tar.bz2)
+            "${SUDO[@]}" tar --no-same-owner --no-same-permissions \
+                -xjf "$archive" -C "$target" || return 1
+            ;;
+        zip)
+            "${SUDO[@]}" unzip -o -q "$archive" -d "$target" || return 1
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 }
 
 # ---- 已安装检查（避免无意义的 sudo 提示） ----
@@ -284,8 +319,11 @@ if [[ -n "$FROM_FILE" ]]; then
     ARCHIVE="$FROM_FILE"
     LISTING="$WORK_DIR/listing.txt"
 
-    validate_archive "$ARCHIVE" || die "本地归档校验失败: $FROM_FILE"
-    extract_archive "$ARCHIVE" || die "解压失败: $FROM_FILE"
+    ARCHIVE_KIND="$(detect_archive_kind "$ARCHIVE")" \
+        || die "不支持的归档格式（仅支持 .tar.bz2 或 .zip）: $FROM_FILE"
+    info "归档格式: $ARCHIVE_KIND"
+    validate_archive "$ARCHIVE" "$ARCHIVE_KIND" || die "本地归档校验失败: $FROM_FILE"
+    extract_archive "$ARCHIVE" "$ARCHIVE_KIND" || die "解压失败: $FROM_FILE"
     verify_pgm "$DEST_FILE" || die "安装结果校验失败: $DEST_FILE"
 
     info "安装成功: $DEST_FILE"
@@ -339,11 +377,15 @@ for url in "${MIRRORS[@]}"; do
         warn "下载失败，换下一个镜像"
         continue
     fi
-    if ! validate_archive "$ARCHIVE"; then
+    if ! ARCHIVE_KIND="$(detect_archive_kind "$ARCHIVE")"; then
+        warn "下载的归档格式无法识别，换下一个镜像"
+        continue
+    fi
+    if ! validate_archive "$ARCHIVE" "$ARCHIVE_KIND"; then
         warn "归档校验失败，换下一个镜像"
         continue
     fi
-    if ! extract_archive "$ARCHIVE"; then
+    if ! extract_archive "$ARCHIVE" "$ARCHIVE_KIND"; then
         warn "解压失败，换下一个镜像"
         continue
     fi
