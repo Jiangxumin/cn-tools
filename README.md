@@ -15,6 +15,7 @@
 | 脚本 | 用途 | 需要 sudo | 代理 |
 |---|---|---|---|
 | `rosdep_update_cn.bash` | 用 TUNA/USTC 镜像初始化并更新 rosdep，绕开 GitHub raw | 是（写 `/etc/ros/rosdep`） | 默认继承环境变量，`--no-proxy` 关闭 |
+| `fix-python-yamale.sh` | 为 rosdep 注册 `python-yamale-pip` 本地规则（pip 安装 yamale），解决 `Cannot locate rosdep definition` | 是（写 `/etc/ros/rosdep`） | 不涉及 |
 | `install_egm2008.sh` | 预装 GeographicLib EGM2008 大地水准面数据，跳过 SourceForge 下载 | 是（写 `/usr/share/GeographicLib`） | `--proxy URL` / `--no-proxy` |
 | `install_tera_renderer.sh` | 安装 acados tera renderer（t_renderer）到 `/opt/acados/bin/t_renderer`；支持国内加速前缀、`--from-file` 离线安装和 `--sha256` 校验 | 是（写 `/opt/acados/bin`） | `--proxy URL` / `--no-proxy` |
 | `prepare_dev_env_cn.bash` | `install_dev_env` 安装前初始化与排雷：root/全局 pip 镜像、ansible/collection 校验、Jetson/ROS/apt/gpg/连通性检查，并输出推荐命令 | 是（写 `/etc/pip.conf`、`/root/.config/pip`；`--fix` 会改 gpg 属主、停用冲突的 `ros2.list`；`--github-mirror` 会写 `/etc/gitconfig`） | 默认继承环境变量，`--proxy URL` / `--no-proxy` |
@@ -34,6 +35,17 @@
 ```bash
 echo 'export ROSDISTRO_INDEX_URL=https://mirrors.tuna.tsinghua.edu.cn/rosdistro/index-v4.yaml' >> ~/.bashrc
 ```
+
+## fix-python-yamale.sh
+
+```bash
+./cn_tools/fix-python-yamale.sh --help
+./cn_tools/fix-python-yamale.sh
+```
+
+- 向 `/etc/ros/rosdep/local.d/autoware-extra.yaml` 写入带 OS 层（ubuntu/debian）的 pip 规则，并在 `/etc/ros/rosdep/sources.list.d/50-autoware-local.list` 注册该本地源；重复执行幂等。
+- 本地源独立于 `20-default.list`，重跑 `rosdep_update_cn.bash` 后仍有效。
+- 国内网络更新缓存用 `rosdepc update`（未安装时先 `sudo pip3 install rosdepc`），海外网络用 `rosdep update`。
 
 ## install_egm2008.sh
 
