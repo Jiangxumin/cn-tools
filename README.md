@@ -45,7 +45,7 @@ echo 'export ROSDISTRO_INDEX_URL=https://mirrors.tuna.tsinghua.edu.cn/rosdistro/
 
 - 向 `/etc/ros/rosdep/local.d/autoware-extra.yaml` 写入带 OS 层（ubuntu/debian）的 pip 规则，并在 `/etc/ros/rosdep/sources.list.d/50-autoware-local.list` 注册该本地源；重复执行幂等。
 - 本地源独立于 `20-default.list`，重跑 `rosdep_update_cn.bash` 后仍有效。
-- 国内网络更新缓存用 `rosdepc update`（未安装时先 `sudo pip3 install rosdepc`），海外网络用 `rosdep update`。
+- 国内网络更新缓存用 `rosdep_update_cn.bash`，海外网络用 `rosdep update`。
 
 ## install_egm2008.sh
 

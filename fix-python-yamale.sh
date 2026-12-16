@@ -18,9 +18,9 @@
 # 本地源单独放在 sources.list.d/50-autoware-local.list，不写入 20-default.list；
 # rosdep_update_cn.bash 只重写 20-default.list，因此重跑镜像更新后本配置仍有效。
 #
-# 国内网络更新缓存建议用 rosdepc（rosdep 国内镜像版）：
-#   sudo pip3 install rosdepc   # 未安装时
-#   rosdepc update
+# 更新 rosdep 缓存：
+#   国内网络: ./rosdep_update_cn.bash
+#   海外网络: rosdep update
 #
 # 用法: ./fix-python-yamale.sh [--help]
 
@@ -51,8 +51,8 @@ usage() {
 
 示例:
   ./fix-python-yamale.sh
-  rosdepc update   # 国内网络（未安装 rosdepc 时: sudo pip3 install rosdepc）
-  rosdep update    # 海外网络
+  ./rosdep_update_cn.bash   # 国内网络（镜像更新）
+  rosdep update             # 海外网络
   rosdep install -y --from-paths src --ignore-src --rosdistro "$ROS_DISTRO"
 EOF
 }
@@ -106,9 +106,5 @@ cat "$LOCAL_YAML"
 info "已注册 rosdep 源: $SOURCES_FILE"
 cat "$SOURCES_FILE"
 info "已写入本地 rosdep 规则。"
-if command -v rosdepc >/dev/null 2>&1; then
-    info "国内网络请执行: rosdepc update"
-else
-    info "国内网络请安装 rosdepc 后执行: sudo pip3 install rosdepc && rosdepc update"
-    info "或使用官方客户端: rosdep update"
-fi
+info "国内网络请执行: ./rosdep_update_cn.bash"
+info "海外网络请执行: rosdep update"

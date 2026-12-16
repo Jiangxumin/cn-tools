@@ -57,7 +57,8 @@ print_sources() {
     printf 'yaml %s/rosdep/base.yaml\n' "$base"
     printf 'yaml %s/rosdep/python.yaml\n' "$base"
     printf 'yaml %s/rosdep/ruby.yaml\n' "$base"
-    printf 'gbpdist %s/releases/fuerte.yaml fuerte\n' "$base"
+    # 不写 gbpdistro fuerte 遗留项：rosdep 处理它时会硬编码访问
+    # raw.githubusercontent.com 的 releases/targets.yaml，无法走镜像。
 }
 
 write_sources() {
@@ -115,7 +116,9 @@ if [[ $EUID -eq 0 ]]; then
 else
     command -v sudo >/dev/null 2>&1 || die "需要 sudo 才能写入 $SOURCES_DIR"
     SUDO=(sudo)
-    sudo -v || die "sudo 验证失败"
+    if ! sudo -n true 2>/dev/null; then
+        sudo -v || die "sudo 验证失败"
+    fi
 fi
 
 # ---- 依次尝试镜像 ----
