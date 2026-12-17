@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# 04_install_geographiclib.sh
+# 07_install_geographiclib.sh
 #
 # 原版手动安装步骤，来源：ansible/roles/geographiclib/README.md#manual-installation
 #
-# 用法: ./04_install_geographiclib.sh
+# 用法: ./07_install_geographiclib.sh
 #
 set -euo pipefail
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# 07_install_ros_2_dev_tools.sh
+# 04_install_ros_2_dev_tools.sh
 #
 # 原版手动安装步骤，来源：ansible/roles/ros2_dev_tools/README.md#manual-installation
 # 参考：https://docs.ros.org/en/humble/Installation/Alternatives/Ubuntu-Development-Setup.html
 #
-# 用法: ./07_install_ros_2_dev_tools.sh
+# 用法: ./04_install_ros_2_dev_tools.sh
 #
 set -euo pipefail
 

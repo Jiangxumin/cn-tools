@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# 03_install_dev_tools.sh
+# 06_install_dev_tools.sh
 #
 # 原版手动安装步骤，来源：ansible/roles/dev_tools/README.md#manual-installation
 #
-# 用法: ./03_install_dev_tools.sh
+# 用法: ./06_install_dev_tools.sh
 #
 set -euo pipefail
 
